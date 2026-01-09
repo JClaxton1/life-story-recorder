@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Life Story Recorder</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            color: #333;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 600px;
+            width: 100%;
+            padding: 40px;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 20px;
+            color: #667eea;
+        }
+
+        h2 {
+            font-size: 2rem;
+            margin-bottom: 30px;
+            color: #333;
+            line-height: 1.4;
+        }
+
+        .subtitle {
+            font-size: 1.2rem;
+            color: #666;
+            margin-bottom: 30px;
+            line-height: 1.6;
+        }
+
+        .question-text {
+            font-size: 1.8rem;
+            color: #333;
+            margin-bottom: 40px;
+            line-height: 1.6;
+            min-height: 120px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .ai-indicator {
+            display: none;
+            font-size: 0.9rem;
+            color: #667eea;
+            margin-bottom: 10px;
+            font-style: italic;
+        }
+
+        .ai-indicator.active {
+            display: block;
+        }
+
+        .transcription-preview {
+            background: #f8f9fa;
+            border-left: 4px solid #667eea;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 8px;
+            font-size: 1.1rem;
+            line-height: 1.6;
+            color: #555;
+            display: none;
+            text-align: left;
+        }
+
+        .transcription-preview.active {
+            display: block;
+        }
+
+        .transcription-label {
+            font-size: 0.9rem;
+            color: #667eea;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .ai-thinking {
+            display: none;
+            font-size: 1rem;
+            color: #667eea;
+            margin: 15px 0;
+            font-style: italic;
+        }
+
+        .ai-thinking.active {
+            display: block;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 10px;
+            background: #e0e0e0;
+            border-radius: 5px;
+            margin-bottom: 30px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            transition: width 0.3s ease;
+            border-radius: 5px;
+        }
+
+        .progress-text {
+            font-size: 1.1rem;
+            color: #666;
+            margin-bottom: 20px;
+        }
+
+        .button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 20px 40px;
+            font-size: 1.5rem;
+            border-radius: 50px;
+            cursor: pointer;
+            margin: 10px;
+            min-width: 200px;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+            transition: transform 0.2s, box-shadow 0.2s;
+            font-weight: 600;
+        }
+
+        .button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+
+        .button:active {
+            transform: translateY(0);
+        }
+
+        .button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .button-danger {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            box-shadow: 0 4px 15px rgba(245, 87, 108, 0.4);
+        }
+
+        .button-success {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            box-shadow: 0 4px 15px rgba(79, 172, 254, 0.4);
+        }
+
+        .button-secondary {
+            background: #6c757d;
+            box-shadow: 0 4px 15px rgba(108, 117, 125, 0.4);
+        }
+
+        .recording-indicator {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        .recording-indicator.active {
+            display: flex;
+        }
+
+        .pulse {
+            width: 20px;
+            height: 20px;
+            background: #f5576c;
+            border-radius: 50%;
+            margin-right: 10px;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+            50% {
+                opacity: 0.5;
+                transform: scale(1.2);
+            }
+        }
+
+        .recording-text {
+            font-size: 1.3rem;
+            color: #f5576c;
+            font-weight: 600;
+        }
+
+        .audio-controls {
+            margin: 20px 0;
+        }
+
+        .audio-player {
+            width: 100%;
+            margin: 20px 0;
+        }
+
+        .status-message {
+            font-size: 1.2rem;
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 10px;
+            display: none;
+        }
+
+        .status-message.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+            display: block;
+        }
+
+        .status-message.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+            display: block;
+        }
+
+        .status-message.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+            display: block;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .mode-toggle {
+            margin: 20px 0;
+        }
+
+        .mode-toggle label {
+            font-size: 1.1rem;
+            margin: 0 15px;
+            cursor: pointer;
+        }
+
+        .mode-toggle input[type="radio"] {
+            width: 20px;
+            height: 20px;
+            margin-right: 8px;
+            cursor: pointer;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 20px;
+            }
+
+            h1 {
+                font-size: 2rem;
+            }
+
+            h2 {
+                font-size: 1.5rem;
+            }
+
+            .question-text {
+                font-size: 1.4rem;
+            }
+
+            .button {
+                font-size: 1.2rem;
+                padding: 15px 30px;
+                min-width: 150px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Welcome Screen -->
+        <div id="welcome-screen">
+            <h1>📖 Life Story Recorder</h1>
+            <p class="subtitle">Let's capture your memories, one question at a time.</p>
+            <button class="button" onclick="startInterview()">Start Recording</button>
+            <button class="button button-secondary" onclick="resumeInterview()" id="resume-btn" style="display: none;">Continue Previous Session</button>
+        </div>
+
+        <!-- Interview Screen -->
+        <div id="interview-screen" class="hidden">
+            <div class="progress-bar">
+                <div class="progress-fill" id="progress-fill"></div>
+            </div>
+            <p class="progress-text" id="progress-text">Question 1 of 10</p>
+            
+            <div class="ai-indicator" id="ai-indicator">🤖 AI is helping guide the conversation</div>
+            <div class="ai-thinking" id="ai-thinking">Thinking of the perfect question...</div>
+            
+            <h2 class="question-text" id="question-text">Loading question...</h2>
+
+            <div class="transcription-preview" id="transcription-preview">
+                <div class="transcription-label">What you said:</div>
+                <div id="transcription-text"></div>
+            </div>
+
+            <div class="mode-toggle">
+                <label>
+                    <input type="radio" name="record-mode" value="audio" checked onchange="changeMode('audio')">
+                    Audio Only
+                </label>
+                <label>
+                    <input type="radio" name="record-mode" value="video" onchange="changeMode('video')">
+                    Video
+                </label>
+            </div>
+
+            <div class="recording-indicator" id="recording-indicator">
+                <div class="pulse"></div>
+                <span class="recording-text">Recording...</span>
+            </div>
+
+            <div class="audio-controls" id="audio-controls" style="display: none;">
+                <audio id="audio-player" class="audio-player" controls></audio>
+            </div>
+
+            <div id="status-message" class="status-message"></div>
+
+            <div id="button-group">
+                <button class="button button-danger" id="record-btn" onclick="startRecording()">🎤 Start Recording</button>
+                <button class="button button-danger hidden" id="stop-btn" onclick="stopRecording()">⏹ Stop Recording</button>
+                <button class="button button-success hidden" id="save-btn" onclick="saveRecording()">💾 Save & Continue</button>
+                <button class="button button-secondary hidden" id="re-record-btn" onclick="reRecord()">🔄 Record Again</button>
+            </div>
+        </div>
+
+        <!-- Completion Screen -->
+        <div id="completion-screen" class="hidden">
+            <h1>🎉 All Done!</h1>
+            <p class="subtitle">Thank you for sharing your story. All recordings have been saved.</p>
+            <button class="button" onclick="startNewSession()">Start New Session</button>
+        </div>
+    </div>
+
+    <!-- Firebase SDK (only needed if using Firebase) -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage-compat.js"></script>
+
+    <!-- Supabase SDK (only needed if using Supabase) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <!-- EmailJS SDK (only needed if using email) -->
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+
+    <!-- Configuration - Load config.js if it exists, otherwise show setup message -->
+    <script>
+        // Check if config.js exists, if not show helpful error
+        window.addEventListener('error', function(e) {
+            if (e.filename && e.filename.includes('config.js')) {
+                const container = document.querySelector('.container');
+                if (container) {
+                    container.innerHTML = `
+                        <h1>⚠️ Configuration Required</h1>
+                        <p class="subtitle" style="text-align: left; margin: 20px 0;">
+                            <strong>config.js file is missing!</strong><br><br>
+                            To set up the app:<br>
+                            1. Copy <code>config.template.js</code> to <code>config.js</code><br>
+                            2. Fill in your credentials in <code>config.js</code><br>
+                            3. Refresh this page<br><br>
+                            See <code>QUICKSTART.md</code> for detailed setup instructions.
+                        </p>
+                    `;
+                }
+            }
+        }, true);
+    </script>
+    <script src="config.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
+

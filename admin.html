@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Life Story Recorder - Admin Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: #f5f5f5;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 30px;
+        }
+
+        h1 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+        }
+
+        .storage-info {
+            background: #e7f3ff;
+            border-left: 4px solid #667eea;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+
+        .button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .button:hover {
+            transform: translateY(-2px);
+        }
+
+        .button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .status {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .status.loading {
+            background: #d1ecf1;
+            color: #0c5460;
+            display: block;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            display: block;
+        }
+
+        .recordings-list {
+            display: grid;
+            gap: 15px;
+        }
+
+        .recording-item {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .recording-info {
+            flex: 1;
+            min-width: 200px;
+        }
+
+        .recording-name {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 5px;
+        }
+
+        .recording-meta {
+            font-size: 0.9rem;
+            color: #666;
+        }
+
+        .recording-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-download {
+            background: #28a745;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn-delete {
+            background: #dc3545;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #666;
+        }
+
+        .empty-state-icon {
+            font-size: 4rem;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📊 Admin Dashboard</h1>
+        <p class="subtitle">View and manage all life story recordings</p>
+
+        <div class="storage-info" id="storage-info">
+            <strong>Storage Method:</strong> <span id="storage-method">Loading...</span>
+        </div>
+
+        <div class="controls">
+            <button class="button" onclick="loadRecordings()">🔄 Refresh</button>
+            <button class="button" onclick="downloadAll()" id="download-all-btn" style="display: none;">📥 Download All</button>
+        </div>
+
+        <div id="status" class="status"></div>
+
+        <div id="recordings-list" class="recordings-list">
+            <div class="empty-state">
+                <div class="empty-state-icon">📭</div>
+                <p>Click "Refresh" to load recordings</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Supabase SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <!-- Firebase SDK (only if using Firebase) -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage-compat.js"></script>
+
+    <script src="config.js"></script>
+    <script>
+        let allRecordings = [];
+        let storageMethod = 'download';
+
+        function detectStorageMethod() {
+            if (typeof STORAGE_METHOD !== 'undefined') {
+                storageMethod = STORAGE_METHOD;
+            }
+            
+            const methodNames = {
+                'supabase': 'Supabase (Cloud Storage)',
+                'email': 'Email (Check your inbox)',
+                'download': 'Download (Files saved to iPad)',
+                'firebase': 'Firebase Storage'
+            };
+            
+            document.getElementById('storage-method').textContent = 
+                methodNames[storageMethod] || 'Unknown';
+        }
+
+        async function loadRecordings() {
+            const statusEl = document.getElementById('status');
+            const listEl = document.getElementById('recordings-list');
+
+            try {
+                statusEl.className = 'status loading';
+                statusEl.textContent = 'Loading recordings...';
+                listEl.innerHTML = '';
+
+                if (storageMethod === 'supabase') {
+                    await loadFromSupabase();
+                } else if (storageMethod === 'firebase') {
+                    await loadFromFirebase();
+                } else {
+                    listEl.innerHTML = `
+                        <div class="empty-state">
+                            <div class="empty-state-icon">ℹ️</div>
+                            <p>Recordings are ${storageMethod === 'email' ? 'sent to your email' : 'downloaded to the iPad'}</p>
+                            <p style="margin-top: 10px; font-size: 0.9rem;">
+                                ${storageMethod === 'email' 
+                                    ? 'Check your inbox for new recordings' 
+                                    : 'Files are saved to the iPad Downloads folder. You can access them via Files app or share them directly.'}
+                            </p>
+                        </div>
+                    `;
+                    statusEl.className = 'status';
+                    statusEl.textContent = '';
+                    return;
+                }
+
+                if (allRecordings.length === 0) {
+                    listEl.innerHTML = `
+                        <div class="empty-state">
+                            <div class="empty-state-icon">📭</div>
+                            <p>No recordings found</p>
+                        </div>
+                    `;
+                } else {
+                    listEl.innerHTML = allRecordings.map(recording => `
+                        <div class="recording-item">
+                            <div class="recording-info">
+                                <div class="recording-name">${recording.name}</div>
+                                <div class="recording-meta">
+                                    ${recording.size ? formatFileSize(recording.size) + ' • ' : ''}
+                                    ${recording.timeCreated ? formatDate(recording.timeCreated) : 'Unknown date'}
+                                </div>
+                            </div>
+                            <div class="recording-actions">
+                                <a href="${recording.url}" download="${recording.name}" class="btn-download">
+                                    📥 Download
+                                </a>
+                                ${storageMethod !== 'download' ? `
+                                <button class="btn-delete" onclick="deleteRecording('${recording.name}')">
+                                    🗑️ Delete
+                                </button>
+                                ` : ''}
+                            </div>
+                        </div>
+                    `).join('');
+                }
+
+                if (allRecordings.length > 0) {
+                    document.getElementById('download-all-btn').style.display = 'block';
+                }
+
+                statusEl.className = 'status';
+                statusEl.textContent = '';
+
+            } catch (error) {
+                console.error('Error loading recordings:', error);
+                statusEl.className = 'status error';
+                statusEl.textContent = `Error: ${error.message}`;
+                listEl.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">❌</div>
+                        <p>Failed to load recordings. Check console for details.</p>
+                    </div>
+                `;
+            }
+        }
+
+        async function loadFromSupabase() {
+            if (typeof supabase === 'undefined') {
+                throw new Error('Supabase not loaded.');
+            }
+
+            if (!SUPABASE_CONFIG.url || SUPABASE_CONFIG.url === 'YOUR_SUPABASE_URL') {
+                throw new Error('Supabase not configured. Please update config.js');
+            }
+
+            const supabaseClient = supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
+            
+            const { data: files, error } = await supabaseClient.storage
+                .from(SUPABASE_CONFIG.bucketName)
+                .list('', {
+                    sortBy: { column: 'created_at', order: 'desc' }
+                });
+
+            if (error) {
+                throw new Error('Failed to list files: ' + error.message);
+            }
+
+            allRecordings = [];
+
+            for (const file of files) {
+                const { data: urlData } = supabaseClient.storage
+                    .from(SUPABASE_CONFIG.bucketName)
+                    .getPublicUrl(file.name);
+
+                allRecordings.push({
+                    name: file.name,
+                    url: urlData.publicUrl,
+                    size: file.metadata?.size || null,
+                    timeCreated: file.created_at || null
+                });
+            }
+        }
+
+        async function loadFromFirebase() {
+            if (!firebase || !firebase.storage) {
+                throw new Error('Firebase not initialized.');
+            }
+
+            const storage = firebase.storage();
+            const storageRef = storage.ref();
+            const recordingsRef = storageRef.child('recordings/');
+
+            const listResult = await recordingsRef.listAll();
+            allRecordings = [];
+
+            for (const itemRef of listResult.items) {
+                const metadata = await itemRef.getMetadata();
+                const downloadURL = await itemRef.getDownloadURL();
+                
+                allRecordings.push({
+                    name: itemRef.name,
+                    url: downloadURL,
+                    size: metadata.size,
+                    timeCreated: metadata.timeCreated,
+                    updated: metadata.updated
+                });
+            }
+
+            allRecordings.sort((a, b) => 
+                new Date(b.timeCreated) - new Date(a.timeCreated)
+            );
+        }
+
+        async function deleteRecording(filename) {
+            if (!confirm(`Are you sure you want to delete "${filename}"?`)) {
+                return;
+            }
+
+            try {
+                if (storageMethod === 'supabase') {
+                    const supabaseClient = supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
+                    const { error } = await supabaseClient.storage
+                        .from(SUPABASE_CONFIG.bucketName)
+                        .remove([filename]);
+                    
+                    if (error) throw error;
+                } else if (storageMethod === 'firebase') {
+                    const storage = firebase.storage();
+                    const storageRef = storage.ref();
+                    const fileRef = storageRef.child('recordings/' + filename);
+                    await fileRef.delete();
+                }
+                
+                loadRecordings();
+            } catch (error) {
+                console.error('Error deleting recording:', error);
+                alert('Failed to delete recording: ' + error.message);
+            }
+        }
+
+        async function downloadAll() {
+            if (allRecordings.length === 0) {
+                alert('No recordings to download. Please refresh first.');
+                return;
+            }
+
+            allRecordings.forEach(recording => {
+                window.open(recording.url, '_blank');
+            });
+        }
+
+        function formatFileSize(bytes) {
+            if (!bytes || bytes === 0) return 'Unknown size';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+        }
+
+        function formatDate(dateString) {
+            if (!dateString) return 'Unknown date';
+            const date = new Date(dateString);
+            return date.toLocaleString();
+        }
+
+        // Initialize on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            detectStorageMethod();
+            if (storageMethod === 'supabase' || storageMethod === 'firebase') {
+                loadRecordings();
+            }
+        });
+    </script>
+</body>
+</html>
